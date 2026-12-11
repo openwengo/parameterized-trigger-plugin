@@ -1,0 +1,77 @@
+name: Build and release the OpenWengo plugin
+on:
+  push:
+    branches: [release/893.1-openwengo.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'openwengo/parameterized-trigger-plugin' && github.ref == 'refs/heads/release/893.1-openwengo.1'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: 893.1-openwengo.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test and package the HPI
+        run: |
+          cat > "$RUNNER_TEMP/jenkins-settings.xml" <<'XML'
+          <settings>
+            <profiles><profile><id>jenkins</id>
+              <repositories><repository><id>repo.jenkins-ci.org</id><url>https://repo.jenkins-ci.org/public/</url></repository></repositories>
+              <pluginRepositories><pluginRepository><id>repo.jenkins-ci.org</id><url>https://repo.jenkins-ci.org/public/</url></pluginRepository></pluginRepositories>
+            </profile></profiles>
+            <activeProfiles><activeProfile>jenkins</activeProfile></activeProfiles>
+          </settings>
+          XML
+          mvn -B -ntp -s "$RUNNER_TEMP/jenkins-settings.xml" "-Dchangelist=$VERSION" "-DgitHubRepo=$GITHUB_REPOSITORY" clean verify
+          mkdir dist
+          shopt -s nullglob
+          packages=(target/*.hpi)
+          test "${#packages[@]}" -eq 1
+          cp "${packages[0]}" dist/parameterized-trigger.hpi
+          unzip -tq dist/parameterized-trigger.hpi
+          unzip -p dist/parameterized-trigger.hpi META-INF/MANIFEST.MF | tr -d '\r' > "$RUNNER_TEMP/plugin.mf"
+          grep -Fx "Short-Name: parameterized-trigger" "$RUNNER_TEMP/plugin.mf"
+          grep -Fx "Plugin-Version: $VERSION" "$RUNNER_TEMP/plugin.mf"
+          cd dist
+          sha256sum parameterized-trigger.hpi > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installable-plugin
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: v893.1-openwengo.1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installable-plugin
+      - name: Publish and verify the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          gh release create "$TAG" parameterized-trigger.hpi SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Parameterized Trigger 893.1-openwengo.1" \
+            --notes 'Retains selected non-sensitive upstream variables across build reloads. Set the Jenkins controller system property hudson.plugins.parameterizedtrigger.CapturedEnvironmentAction.retainedVariables to a comma-separated list of names before the upstream build runs. Retention is disabled by default.'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
+          cmp SHA256SUMS published/SHA256SUMS
+          (cd published && sha256sum -c SHA256SUMS)

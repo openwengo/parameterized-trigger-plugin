@@ -104,6 +104,26 @@ i.e. triggering a build on the same node with the same JDK.
 Set the `hudson.plugins.parameterizedtrigger.ProjectSpecificParametersActionFactory.compatibility_mode` Java system property to `true` to restore the old behavior.
 Refer to the ["Jenkins features controlled by system properties"](https://www.jenkins.io/doc/book/managing/system-properties/) for detailed instructions on Java system properties in Jenkins.
 
+## Retaining variables for delayed triggers
+
+When Parameterized Trigger captures a freestyle build's environment, a controller
+administrator can choose which variable names to retain across build-record reloads
+and controller restarts. Set the following Java system property on the controller,
+using a comma-separated list of release metadata names appropriate to your jobs.
+
+```text
+-Dhudson.plugins.parameterizedtrigger.CapturedEnvironmentAction.retainedVariables=BUILD_TAG,RELEASE_VERSION,IMAGE_DIGEST
+```
+
+The list applies to future captures across jobs. Each build stores its own values
+encrypted with the Jenkins controller key. Choose names used for non-secret data
+across your jobs. Variables that the build identifies as sensitive are excluded.
+An empty list disables retention. Changing the list affects subsequent captures.
+Keep the controller key with backups if those builds must be usable after a restore.
+
+Existing records that predate retention contain no snapshot of these values.
+Triggers that run before a build record is reloaded continue to use the live capture.
+
 ## Report an issue
 
 Please report issues and enhancements through the [Jenkins issue tracker](https://www.jenkins.io/participate/report-issue/redirect/#15592).
