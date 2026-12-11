@@ -36,6 +36,12 @@ jobs:
           </settings>
           XML
           mvn -B -ntp -s "$RUNNER_TEMP/jenkins-settings.xml" "-Dchangelist=$VERSION" "-DgitHubRepo=$GITHUB_REPOSITORY" clean verify
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          result = ET.parse("target/surefire-reports/TEST-hudson.plugins.parameterizedtrigger.RetainedTriggerVariablesTest.xml").getroot()
+          assert int(result.attrib["tests"]) > 0
+          assert all(int(result.attrib.get(key, 0)) == 0 for key in ("errors", "failures", "skipped"))
+          PY
           mkdir dist
           shopt -s nullglob
           packages=(target/*.hpi)
