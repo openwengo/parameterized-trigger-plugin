@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 
+concurrency: openwengo-release-893.1
+
 jobs:
   build:
     if: github.repository == 'openwengo/parameterized-trigger-plugin' && github.ref == 'refs/heads/release/893.1-openwengo.1'
@@ -68,10 +70,12 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
-          gh release create "$TAG" parameterized-trigger.hpi SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Parameterized Trigger 893.1-openwengo.1" \
-            --notes 'Retains selected non-sensitive upstream variables across build reloads. Set the Jenkins controller system property hudson.plugins.parameterizedtrigger.CapturedEnvironmentAction.retainedVariables to a comma-separated list of names before the upstream build runs. Retention is disabled by default.'
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" parameterized-trigger.hpi SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Parameterized Trigger 893.1-openwengo.1" \
+              --notes 'Upload parameterized-trigger.hpi in Manage Jenkins → Plugins → Advanced settings. Set the controller system property hudson.plugins.parameterizedtrigger.CapturedEnvironmentAction.retainedVariables to the comma-separated names to retain before running the upstream build. Retention is disabled by default.'
+          fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
           cmp SHA256SUMS published/SHA256SUMS
           (cd published && sha256sum -c SHA256SUMS)
